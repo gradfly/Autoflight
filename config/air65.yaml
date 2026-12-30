@@ -1,0 +1,101 @@
+# Air65 platform configuration — calibration values MUST be measured on real aircraft
+platform:
+  name: "BetaFPV Air65"
+  weight_g: 17.3          # [confirmed] stock 5IN1, without battery
+  wheelbase_mm: 65.0
+  prop_diameter_mm: 31.0
+  fc_mcu: "STM32G473"
+  firmware: "Betaflight"  # INAV unsupported on G473
+  camera: "C03 1200TVL 160deg FOV, analog 5.8G VTX"
+  camera_calibration: "config/camera_c03.yaml"  # [calibrated 2026-12-29] 640x480 fisheye, rms=0.473px; K/D source of truth
+
+comms:
+  # [CORRECTED 2026-12-28] Onboard ESP8285 on Matrix 1S 5IN1 II is the ELRS 2.4G
+  # RX WiFi-update/config module (SX1280 + ESP8285 + WIFI-ANT), NOT a flight-
+  # controller MSP WiFi bridge. It only enables AP "ExpressLRS RX" (10.0.0.1,
+  # pw "expresslrs") during firmware-update/WiFi mode; in normal flight it is off
+  # and the RX talks CRSF to the FC over UART3. Therefore it CANNOT carry our
+  # 50Hz MSP control loop.
+  #
+  # [USER CONFIRMED 2026-12-28] Board = BetaFPV Matrix 1S 5IN1 II (G4, STM32G473).
+  # PC<->FC control link = external Bluetooth SPP module wired to FC UART1
+  # (TX1/RX1 pads on the front-left of the pinout diagram), raw MSP v1 over
+  # the BT virtual COM port. Onboard ELRS RX (CRSF, UART3) stays as the
+  # physical ARM/kill + MSP_OVERRIDE enable + failsafe takeover authority.
+  #
+  # UART allocation on Matrix 1S 5IN1 II (G4):
+  #   UART1 = FREE (used here for BT SPP MSP)   | UART2 = VTX SmartAudio
+  #   UART3 = onboard Serial ELRS 2.4G RX (CRSF)| UART4 = FREE (spare)
+  #
+  # Firmware: stock BetaFPV 2026.6.2-based build (target BETAFPVG473_V2).
+  #   - USE_RX_MSP_OVERRIDE is compiled into every standard build (common_pre.h).
+  #   - 2026.6+ MSP RC freshness check RX_MSP_RC_FRAME_FRESH_MS = 300:
+  #     if PC MSP frames stop for >300ms, overridden channels fall back to the
+  #     receiver automatically (safer than 4.5.x which held last value forever).
+  #   - 2026.6+ short-frame semantics: channels past frame length are stale and
+  #     stay with receiver (our fixed 16-ch MSP_SET_RAW_RC frame satisfies the
+  #     "include up to highest masked channel" rule; 16 <= 18 max).
+  # Betaflight CLI (verify on bench, props OFF; run `serial` alone first to see
+  # the exact UART naming/format on your build):
+  #   serial <UART1> 64 115200 57600 0 115200  # UART1 function=MSP(64)
+  #   set msp_override_channels_mask = 15      # override CH1-4 (R/P/Y/T) only
+  #   set msp_override_failsafe = OFF          # keep: ELRS link loss still failsafes
+  #   set serialrx_provider = CRSF             # onboard ELRS RX on UART3
+  #   save
+  #   # Then READ BACK msp_override_channels_mask: BF clears the bit of the AUX
+  #   # channel bound to MSP OVERRIDE on save; use the saved value.
+  #   # Assign ARM + MSP OVERRIDE to two physical switches on the ELRS TX.
+  #   # ARM must NOT be on an MSP-driven channel. ELRS V3 TX (not V4) to match
+  #   # the stock V3.4.3 onboard RX unless ELRSV4 build flag was set.
+  transport: "serial"           # serial | udp_wifi | tcp_wifi | mock
+  serial_port: "COM3"           # [NEEDS CONFIRMATION] Windows BT SPP virtual COM port
+  baudrate: 115200              # MUST match BT module UART baud (default 115200; reconfig HC-05/JDY if needed)
+  bt_module: "SPP (HC-05/JDY-23 class)"  # [NEEDS CONFIRMATION] exact module + its UART baud
+  ext_bridge_uart: "UART1"      # [confirmed] BT SPP wired to TX1/RX1
+  # [NEEDS CONFIRMATION / MEASURE] hardware constraints before flight:
+  #   1. BT module logic level: most SPP modules are 3.3V TTL -> DO NOT feed 5V into RX pin
+  #      (use module with onboard 3.3V LDO + level shifting, or add divider on FC TX1 -> BT RX).
+  #      Power from 5V BEC (3A max, shared with VTX/ESC/motors) with >=100uF cap.
+  #   2. BT (2.4GHz) vs onboard ELRS (2.4GHz) RF coexistence -> measure packet loss/failsafe!
+  #   3. BT SPP real latency/jitter (typically 15-50ms) -> feed into RL delay distribution.
+  #   4. C03 camera FOV & capture-card resolution; Betaflight rates profile for rc_map.
+  wifi_ip: "192.168.4.1"        # unused (serial_BT link)
+  wifi_port: 5760               # unused (serial_BT link)
+  wifi_proto: "msp_v1_raw"      # raw MSP v1 over BT SPP serial
+  msp_rate_hz: 50               # 25-50Hz; lower if BT SPP shows jitter
+  telemetry_hz: 10
+  cmd_timeout_s: 0.25           # no fresh action -> MspClient sends failsafe_action
+  failsafe_action: [0.0, 0.0, 0.0, 0.0]  # CTBR [thr, roll, pitch, yaw]: centered attitude + throttle down
+  # NOTE: MspClient NEVER stops sending MSP RC frames (< BF 2026.6 RX_MSP_RC_FRAME_FRESH_MS=300),
+  # it continuously sends failsafe_action until set_action() resumes. Slew-limited by rc_map.
+
+# RC <-> CTBR mapping; calibrate against your Betaflight rates profile
+rc_map:
+  max_roll_rate_dps: 600.0      # [needs calibration]
+  max_pitch_rate_dps: 600.0     # [needs calibration]
+  max_yaw_rate_dps: 400.0       # [needs calibration]
+  throttle_min_us: 1000
+  throttle_max_us: 2000
+  aux1_arm_us: 1000
+  max_slew_us: 400.0
+
+# Known track gate geometry (RaceGOW6 standard 24 inch square PVC gate)
+gate:
+  inner_side_m: 0.6096          # 24 inch, centerline-to-centerline
+  detect_inner_corners: true    # must match mocap survey convention
+
+# Latency budget [needs real measurement via sync_logger + mocap]
+latency:
+  expected_min_ms: 60
+  expected_max_ms: 150
+  rl_train_delay_range_ms: [60, 150]
+
+# Dynamics — to be filled by P1 system identification (Eschmann + blackbox)
+dynamics:
+  status: "NOT_IDENTIFIED"
+  mass_kg: null
+  inertia_kgm2: [null, null, null]
+  motor_time_constant_s: null   # T_m
+  thrust_poly: null             # f = k_f * Omega^2 (+ voltage term)
+  yaw_torque_coeff: null        # k_omega_hat
+  max_thrust_n: null

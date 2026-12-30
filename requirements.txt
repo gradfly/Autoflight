@@ -1,0 +1,19 @@
+# Core (verified installed in current env: numpy, cv2, PyYAML, torch)
+numpy>=1.24
+opencv-python>=4.8
+PyYAML>=6.0
+
+# Comms / telemetry (install when needed)
+pyserial>=3.5
+
+# Visualization / CLI
+rich>=13.0
+
+# Training / RL (P3+)
+# torch installed; add stable-baselines3 / gymnasium / tensorboard as needed
+
+# Perception (P2) — ONNX deployment export on GPU station
+onnx>=1.16
+onnxscript>=0.1.0
+# Optional: YOLO-based pretraining with TII / MonoRaceGate public datasets
+# ultralytics>=8.3  # only if switching keypoint backbone to YOLO11n/YOLOv8n

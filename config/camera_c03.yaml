@@ -1,0 +1,28 @@
+camera_model: fisheye
+image_size:
+- 640
+- 480
+K:
+- - 264.5200030768761
+  - 0.0
+  - 313.07179114848833
+- - 0.0
+  - 276.07275560030075
+  - 250.76501440284977
+- - 0.0
+  - 0.0
+  - 1.0
+D:
+- 0.2257563011779935
+- 0.03822202494337687
+- -0.11602862746125492
+- 0.037589149112002104
+rms_error_px: 0.4727695251007317
+mean_view_error_px: 0.3448719826670714
+max_view_error_px: 0.7095284006873482
+board:
+- 9
+- 6
+square_m: 0.025
+num_views: 23
+notes: C03 160deg; detector trained on distorted frames, undistort 4 corners only
